@@ -9,8 +9,10 @@ restart. Use -Copy on machines that should keep an independent copy.
 [CmdletBinding()]
 param(
     [string]$CodexHome = $(if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }),
-    [ValidateSet('ohmy-light', 'ohmy-dark', 'ohmy-light-soft')]
-    [string]$Theme = 'ohmy-light',
+    [ValidateSet('ohmy-light', 'ohmy-dark', 'ohmy-light-soft', 'light-catppuccin', 'obsidian')]
+    [string]$Theme = 'light-catppuccin',
+    [ValidateSet('omp', 'ohmy')]
+    [string]$StatusLine = 'omp',
     [switch]$Copy,
     [switch]$NoDoctor
 )
@@ -28,9 +30,13 @@ if ($versionText -notmatch '(\d+)\.(\d+)\.(\d+)') {
     throw "Cannot parse codex version: $versionText"
 }
 $version = [version]("{0}.{1}.{2}" -f $Matches[1], $Matches[2], $Matches[3])
-if ($version -lt [version]'0.173.0') {
-    throw "Codex $version is too old. Oh My Codex needs 0.173.0 or newer (justify support)."
+if ($version -lt [version]'0.172.0') {
+    throw "Codex $version is too old. Oh My Codex needs 0.172.0 or newer (status line providers)."
 }
+
+$statuslineScript = if ($StatusLine -eq 'omp') { 'omp-statusline.mjs' } else { 'ohmy-statusline.mjs' }
+$serverName = if ($StatusLine -eq 'omp') { 'omp-statusline' } else { 'ohmy-statusline' }
+$darkPalette = $Theme -in @('obsidian', 'ohmy-dark')
 
 function Remove-DirLink([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path)) { return }
@@ -125,9 +131,10 @@ if ($Copy) {
     New-DirLink (Join-Path $CodexHome 'themes') (Join-Path $repo 'themes')
 }
 
-Write-Host "Registering MCP server ohmy-statusline..." -ForegroundColor DarkGray
+Write-Host "Registering MCP server $serverName..." -ForegroundColor DarkGray
 & codex mcp remove ohmy-statusline 2>$null | Out-Null
-& codex mcp add ohmy-statusline -- node (Join-Path $CodexHome 'statusline\ohmy-statusline.mjs') | Out-Null
+& codex mcp remove omp-statusline 2>$null | Out-Null
+& codex mcp add $serverName -- node (Join-Path $CodexHome "statusline\$statuslineScript") | Out-Null
 if ($LASTEXITCODE -ne 0) {
     throw "codex mcp add failed with exit code $LASTEXITCODE"
 }
@@ -135,11 +142,27 @@ if ($LASTEXITCODE -ne 0) {
 & codex features enable tui_extensions_statusline 2>$null | Out-Null
 
 $lines = [System.Collections.Generic.List[string]](Get-Content -LiteralPath $configPath)
+
+# Fold top-level `tui.<key> = ...` lines into the [tui] table first: TOML treats
+# a dotted key as defining the table, so a later [tui] header would repeat it.
+$dottedTui = [ordered]@{}
+for ($i = $lines.Count - 1; $i -ge 0; $i--) {
+    if ($lines[$i] -match '^\s*tui\.([A-Za-z0-9_]+)\s*=\s*(.+)$') {
+        $dottedTui[$Matches[1]] = $Matches[2].Trim()
+        $lines.RemoveAt($i)
+    }
+}
+foreach ($k in $dottedTui.Keys) { Set-TomlValue $lines 'tui' $k $dottedTui[$k] }
+
 Set-TomlValue $lines 'features' 'tui_extensions_statusline' 'true'
+Set-TomlValue $lines 'features' 'runtime_metrics' 'true'
 Set-TomlValue $lines 'tui' 'theme' ('"' + $Theme + '"')
-Set-TomlValue $lines 'tui' 'status_line_provider' '{ server = "ohmy-statusline", tool = "statusline" }'
+Set-TomlValue $lines 'tui' 'status_line_provider' ('{ server = "' + $serverName + '", tool = "statusline" }')
 Set-TomlValue $lines 'tui' 'hide_agent_reasoning' 'false'
 Set-TomlValue $lines 'tui' 'show_raw_agent_reasoning' 'true'
+if ($StatusLine -eq 'omp') {
+    Set-TomlValue $lines "mcp_servers.$serverName.env" 'OMP_PALETTE' ('"' + $(if ($darkPalette) { 'dark' } else { 'light' }) + '"')
+}
 [System.IO.File]::WriteAllLines($configPath, $lines, (New-Object System.Text.UTF8Encoding($false)))
 
 Write-Host "Config updated. Backup: $backupDir" -ForegroundColor DarkGray

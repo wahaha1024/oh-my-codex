@@ -30,20 +30,52 @@ Codex CLI 的状态栏与主题美化插件。资产全部放在 `CODEX_HOME` �
 - 费用、限额缺失时自动隐藏。
 - `OHMY_STATUSLINE_FULL=1` 切换完整模式（host/model/path/git 在左侧）。
 
+### OMP 复刻状态栏（`-StatusLine omp`，默认）
+
+`statusline/omp-statusline.mjs` 按 Oh My Pi 的 `full` preset 复刻：字段顺序、Nerd Font
+图标、obsidian / light-catppuccin 两套配色都取自 `pi-tui` 的 `statusLine*` token。
+
+```
+󰵗 · ● thinking ·  auto/deepseek-v4.1-flash · 󰪣 high ·  Full Access ·  E:\CODING · 󰁑 <会话名> ·  98.22% ·  2.3K ·  1.4K ·  130K ·  8.4%/272K ·  2m18s ·  01:53
+```
+
+| 字段 | 图标 |
+|---|---|
+| brand / 状态徽章 | `󰵗` / `●` |
+| model / thinking | `` / `󰪣` |
+| mode | `` |
+| path | `󰕱` |
+| session name | `󰁑` |
+| cache hit / cache read | `` |
+| token_in / token_out | `` / `` |
+| tok/s | `` |
+| context | `` |
+| time_spent / clock | `` |
+
+调色板由 `OMP_PALETTE=light|dark` 选择，`install.ps1` 按 `-Theme` 自动写入
+（`obsidian` / `ohmy-dark` → dark，其余 → light）。`● working` / `● thinking` 来自快照的
+`thread.agent.state`，是 codex 上唯一能表达"正在思考"的位置。
+
 ### 主题
 
 | 主题 | 用途 |
 |---|---|
-| `ohmy-light` | 默认浅色主题，浅色编辑器风格语法色 |
+| `light-catppuccin` | OMP 亮色主题（默认），Catppuccin Latte 色板 |
+| `obsidian` | OMP 暗色主题，松烟墨底 + 朱砂关键字 |
+| `ohmy-light` | 浅色编辑器风格语法色 |
 | `ohmy-dark` | 深色紫调主题，适配深色终端 |
 | `ohmy-light-soft` | 低对比浅色变体 |
 
-`ohmy-light` 关键颜色：
+`light-catppuccin` 关键颜色（与 OMP 一致）：
 
-- 前景 `#3b3b3b`，背景 `#f8f8f8`
-- 注释 `#008000`、关键字 `#0000ff`、函数 `#795e26`、字符串 `#a31515`
-- 数字 `#098658`、类型 `#267f99`
-- Markdown 标题 `#9a7326`、链接 `#547da7`、行内代码 `#5a8080`
+- 背景 `#eff1f5`，前景 `#4c4f69`
+- 注释 `#8c8fa1`、关键字 `#8839ef`、字符串 `#40a02b`
+- 数字 `#fe640b`、函数 `#1e66f5`、类型 `#179299`
+
+`obsidian` 关键颜色（与 OMP 一致）：
+
+- 背景 `#0c0b0a`，前景 `#e8e8ec`
+- 关键字 `#ff5570`、字符串 `#52e8a0`、数字 `#ffc942`、类型 `#9d7aff`
 
 状态栏颜色由 provider 直接控制，不依赖主题文件；主题只影响语法、Markdown、diff
 等文本区域。
@@ -70,11 +102,14 @@ cd oh-my-codex
 .\install.ps1
 ```
 
-默认安装 `ohmy-light`。切换主题：
+默认安装 **OMP 复刻状态栏**（`-StatusLine omp`）+ **OMP 亮色主题**（`light-catppuccin`）。
+切换组合：
 
 ```powershell
-.\install.ps1 -Theme ohmy-dark
-.\install.ps1 -Theme ohmy-light-soft
+.\install.ps1 -StatusLine omp  -Theme obsidian        # OMP 暗色
+.\install.ps1 -StatusLine omp  -Theme light-catppuccin
+.\install.ps1 -StatusLine ohmy -Theme ohmy-light      # 原 Oh My 风格状态栏
+.\install.ps1 -StatusLine ohmy -Theme ohmy-dark
 ```
 
 默认创建目录链接；需要独立副本时：
@@ -87,9 +122,10 @@ cd oh-my-codex
 
 1. 备份 `config.toml`、`statusline`、`themes` 到 `CODEX_HOME/.oh-my-codex-backup-*`。
 2. 链接或复制 `statusline/`、`themes/`。
-3. 注册 MCP server `ohmy-statusline`。
-4. 启用 `tui_extensions_statusline`。
-5. 写入 `[tui] theme`、`status_line_provider`、`show_raw_agent_reasoning`。
+3. 注册 MCP server（`omp-statusline` 或 `ohmy-statusline`），并移除另一个。
+4. 启用 `tui_extensions_statusline` 与 `features.runtime_metrics`。
+5. 写入 `[tui] theme`、`status_line_provider`、`show_raw_agent_reasoning`；OMP 状态栏再写
+   `[mcp_servers.omp-statusline.env] OMP_PALETTE=light|dark`。
 6. 运行 `doctor.ps1`。
 
 安装后退出当前 TUI，重新运行 `codex`。

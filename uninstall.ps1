@@ -18,6 +18,7 @@ function Remove-DirLink([string]$Path) {
 
 Write-Host 'Removing Oh My Codex...' -ForegroundColor Cyan
 & codex mcp remove ohmy-statusline 2>$null | Out-Null
+& codex mcp remove omp-statusline 2>$null | Out-Null
 
 if (Test-Path -LiteralPath $configPath) {
     $lines = [System.Collections.Generic.List[string]](Get-Content -LiteralPath $configPath)
