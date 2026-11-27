@@ -1,0 +1,4 @@
+*.bak
+*.bak-*
+.oh-my-codex-backup-*
+node_modules/
