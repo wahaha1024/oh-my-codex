@@ -2,87 +2,56 @@
 // Oh My Pi style status line for the Codex CLI footer.
 //
 // Mirrors OMP's `full` status-line preset: same field order, same Nerd Font
-// glyphs, same palette. Speaks MCP over stdio (newline-delimited JSON-RPC) and
-// answers `resources/read` for the advertised statusline URI.
+// glyphs, same palette, plus context bar, git branch and rate-limit usage.
+// Speaks MCP over stdio (newline-delimited JSON-RPC) and answers
+// `resources/read` for the advertised statusline URI.
 //
-// Palette: set OMP_PALETTE=dark for the obsidian set; anything else (default)
-// uses the light-catppuccin set. install.ps1 writes this env for you.
+// Palette: OMP_PALETTE=dark for the obsidian set; anything else (default) uses
+// the light-catppuccin set. install scripts write this env for you.
 
+import { execFileSync } from "node:child_process";
 import os from "node:os";
 
 const URI = "ui://omp-statusline/footer";
 const TOOL = {
 	name: "statusline",
 	title: "Oh My Pi Statusline",
-	description: "Oh My Pi style status line: session, tokens, cache, rate, cost, context, time.",
+	description: "Oh My Pi style status line: session, tokens, cache, rate, cost, context, git, time.",
 	inputSchema: { type: "object", properties: {} },
 	_meta: { "openai/ui": { entrypoints: [{ type: "statusline", resourceUri: URI }] } },
 };
 
-// Hex values read from pi-tui's defaults.json: the statusLine* tokens of each
-// OMP theme, resolved through that theme's vars.
 const PALETTES = {
 	light: {
-		bg: "#dce0e8",
-		sep: "#bcc0cc",
-		brand: "#8839ef",
-		model: "#ea76cb",
-		mode: "#8839ef",
-		path: "#179299",
-		host: "#6c6f85",
-		name: "#8839ef",
-		spend: "#209fb5",
-		out: "#8839ef",
-		rate: "#209fb5",
-		cache: "#209fb5",
-		cost: "#e64553",
-		ctx: "#7287fd",
-		ctxWarn: "#df8e1d",
-		ctxErr: "#d20f39",
-		time: "#8839ef",
+		bg: "#dce0e8", sep: "#bcc0cc", brand: "#8839ef", model: "#ea76cb", mode: "#8839ef",
+		path: "#179299", host: "#6c6f85", name: "#8839ef", spend: "#209fb5", out: "#8839ef",
+		rate: "#209fb5", cache: "#209fb5", cost: "#e64553", ctx: "#7287fd", ctxWarn: "#df8e1d",
+		ctxErr: "#d20f39", time: "#8839ef", gitClean: "#40a02b", gitDirty: "#df8e1d",
 	},
 	dark: {
-		bg: "#1a1816",
-		sep: "#4a4642",
-		brand: "#9d7aff",
-		model: "#9d7aff",
-		mode: "#5cd9ff",
-		path: "#5cd9ff",
-		host: "#9e9a95",
-		name: "#b8b4af",
-		spend: "#ffc942",
-		out: "#5cd9ff",
-		rate: "#5cd9ff",
-		cache: "#9e9a95",
-		cost: "#ffc942",
-		ctx: "#9e9a95",
-		ctxWarn: "#ffc942",
-		ctxErr: "#ff5570",
-		time: "#9d7aff",
+		bg: "#1a1816", sep: "#4a4642", brand: "#9d7aff", model: "#9d7aff", mode: "#5cd9ff",
+		path: "#5cd9ff", host: "#9e9a95", name: "#b8b4af", spend: "#ffc942", out: "#5cd9ff",
+		rate: "#5cd9ff", cache: "#9e9a95", cost: "#ffc942", ctx: "#9e9a95", ctxWarn: "#ffc942",
+		ctxErr: "#ff5570", time: "#9d7aff", gitClean: "#52e8a0", gitDirty: "#ff8c42",
 	},
 };
-
 const C = PALETTES[process.env.OMP_PALETTE === "dark" ? "dark" : "light"];
 
 // Nerd Font glyphs, codepoints read off OMP's own renderer (symbolPreset: nerd).
 const G = {
-	brand: "\u{F0D57}",
-	host: "\u{F109}",
-	model: "\u{EC19}",
-	thinking: "\u{F0AA3}",
-	mode: "\u{F2D2}",
-	path: "\u{F115}",
-	name: "\u{F0051}",
-	cache: "\u{F1C0}",
-	input: "\u{F090}",
-	output: "\u{F08B}",
-	rate: "\u{F0E4}",
-	context: "\u{E70F}",
-	clock: "\u{F017}",
+	brand: "\u{F0D57}", model: "\u{EC19}", thinking: "\u{F0AA3}", mode: "\u{F2D2}",
+	path: "\u{F115}", name: "\u{F0051}", cache: "\u{F1C0}", input: "\u{F090}",
+	output: "\u{F08B}", rate: "\u{F0E4}", context: "\u{E70F}", clock: "\u{F017}",
+	branch: "\u{F126}",
 };
+const BAR = "▰";
+const EMPTY = "▱";
 
 const RATE_WINDOW_MS = 5000;
+const GIT_CACHE_MS = 10000;
+const GIT_TIMEOUT_MS = 300;
 const threads = new Map();
+const gitCache = new Map();
 
 function fmt(value) {
 	if (!Number.isFinite(value) || value <= 0) return "0";
@@ -111,6 +80,35 @@ function shortPath(cwd) {
 	const home = os.homedir();
 	const shown = cwd.startsWith(home) ? `~${cwd.slice(home.length)}` : cwd;
 	return shown.length > 40 ? `…${shown.slice(-39)}` : shown;
+}
+
+function gitInfo(cwd) {
+	if (!cwd) return null;
+	const now = Date.now();
+	const cached = gitCache.get(cwd);
+	if (cached && now - cached.at < GIT_CACHE_MS) return cached.data;
+	let data = null;
+	try {
+		const branch = execFileSync("git", ["-C", cwd, "branch", "--show-current"], {
+			timeout: GIT_TIMEOUT_MS, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"],
+		}).trim();
+		if (branch) {
+			const porcelain = execFileSync("git", ["-C", cwd, "status", "--porcelain"], {
+				timeout: GIT_TIMEOUT_MS, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"],
+			});
+			const lines = porcelain.split("\n").filter(Boolean);
+			data = {
+				branch,
+				unstaged: lines.filter((l) => /^.[MADRCU]/.test(l)).length,
+				staged: lines.filter((l) => /^[MADRCU]/.test(l)).length,
+				untracked: lines.filter((l) => l.startsWith("??")).length,
+			};
+		}
+	} catch {
+		data = null;
+	}
+	gitCache.set(cwd, { at: now, data });
+	return data;
 }
 
 function sample(threadId, outputTokens, now) {
@@ -144,8 +142,13 @@ function text(value, color) {
 	return { type: "text", props: { color }, children: [value] };
 }
 
+function badge(value, color) {
+	return { type: "badge", props: { color }, children: [value] };
+}
+
 function render(state) {
 	const thread = state?.thread ?? {};
+	const account = state?.account ?? {};
 	const usage = thread.usage ?? {};
 	const total = usage.total ?? {};
 	const context = usage.context ?? {};
@@ -164,10 +167,8 @@ function render(state) {
 	const perf = sample(threadId, output, now);
 	const rate = rateOf(perf, now);
 
-	const parts = [];
-	parts.push(text(G.brand, C.brand));
+	const parts = [text(G.brand, C.brand)];
 
-	// Agent state badge: the only place codex exposes "the model is thinking".
 	const agentState = String(thread.agent?.state ?? "").trim();
 	if (agentState && agentState !== "ready") parts.push(text(`● ${agentState}`, C.ctxWarn));
 
@@ -181,7 +182,19 @@ function render(state) {
 	if (modeName) parts.push(text(`${G.mode} ${modeName}`, C.mode));
 
 	const cwd = String(thread.workspace?.cwd ?? "").trim();
-	if (cwd) parts.push(text(`${G.path} ${shortPath(cwd)}`, C.path));
+	if (cwd) {
+		parts.push(text(`${G.path} ${shortPath(cwd)}`, C.path));
+		const git = gitInfo(cwd);
+		if (git?.branch) {
+			const dirty = git.unstaged + git.staged + git.untracked > 0;
+			const marks = [
+				git.unstaged ? `*${git.unstaged}` : "",
+				git.staged ? `+${git.staged}` : "",
+				git.untracked ? `?${git.untracked}` : "",
+			].filter(Boolean).join(" ");
+			parts.push(text(`${G.branch} ${git.branch}${marks ? ` ${marks}` : ""}`, dirty ? C.gitDirty : C.gitClean));
+		}
+	}
 
 	const name = String(thread.name ?? "").trim();
 	if (name) parts.push(text(`${G.name} ${name}`, C.name));
@@ -198,9 +211,16 @@ function render(state) {
 	if (windowSize > 0 && usedTokens > 0) {
 		const percent = (usedTokens / windowSize) * 100;
 		const color = percent >= 90 ? C.ctxErr : percent >= 70 ? C.ctxWarn : C.ctx;
-		parts.push(text(`${G.context} ${percent.toFixed(1)}%/${fmt(windowSize)}`, color));
+		const filled = Math.max(0, Math.min(6, Math.round((percent / 100) * 6)));
+		const bar = BAR.repeat(filled) + EMPTY.repeat(6 - filled);
+		parts.push(text(`${G.context} ${bar} ${percent.toFixed(1)}%/${fmt(windowSize)}`, color));
 	} else if (usedTokens > 0) {
 		parts.push(text(`${G.context} ${fmt(usedTokens)}`, C.ctx));
+	}
+
+	const limit = account?.rate_limits?.[0]?.primary_limit?.used_percent;
+	if (Number.isFinite(Number(limit)) && Number(limit) > 0) {
+		parts.push(text(`▲ ${Number(limit).toFixed(0)}%`, Number(limit) >= 80 ? C.ctxErr : C.ctxWarn));
 	}
 
 	parts.push(text(`${G.clock} ${duration(now - perf.firstSeen)}`, C.time));
@@ -226,7 +246,7 @@ function respond(method, params) {
 		return {
 			protocolVersion: "2025-06-18",
 			capabilities: { tools: {}, resources: {} },
-			serverInfo: { name: "omp-statusline", version: "1.1.0" },
+			serverInfo: { name: "omp-statusline", version: "1.2.0" },
 		};
 	}
 	if (method === "ping") return {};

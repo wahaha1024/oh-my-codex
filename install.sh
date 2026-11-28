@@ -96,6 +96,9 @@ codex mcp add "$SERVER" -- node "$CODEX_HOME/statusline/$SCRIPT" >/dev/null
 
 codex features enable tui_extensions_statusline >/dev/null 2>&1 || true
 
+echo "Installing hooks (rules, gate, turn log)..."
+node "$REPO/scripts/merge-hooks.mjs" "$CODEX_HOME" "$REPO/hooks"
+
 THEME="$THEME" SERVER="$SERVER" PALETTE="$PALETTE" STATUSLINE="$STATUSLINE" CONFIG="$CONFIG" node - <<'NODE'
 const fs = require("node:fs");
 const path = process.env.CONFIG;
@@ -155,6 +158,7 @@ setValue("features", "runtime_metrics", "true");
 setValue("", "suppress_unstable_features_warning", "true");
 setValue("tui", "theme", `"${theme}"`);
 setValue("tui", "status_line_provider", `{ server = "${server}", tool = "statusline" }`);
+setValue("tui", "terminal_title", JSON.stringify(["spinner", "model", "project"]));
 setValue("tui", "hide_agent_reasoning", "false");
 setValue("tui", "show_raw_agent_reasoning", "true");
 if (statusline === "omp") setValue(`mcp_servers.${server}.env`, "OMP_PALETTE", `"${palette}"`);

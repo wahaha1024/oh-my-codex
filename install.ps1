@@ -141,6 +141,15 @@ if ($LASTEXITCODE -ne 0) {
 
 & codex features enable tui_extensions_statusline 2>$null | Out-Null
 
+Write-Host "Installing hooks (rules, gate, turn log)..." -ForegroundColor DarkGray
+$mergeHooks = Join-Path $repo 'scripts\merge-hooks.mjs'
+if (Test-Path -LiteralPath $mergeHooks) {
+    & node $mergeHooks $CodexHome (Join-Path $repo 'hooks')
+    if ($LASTEXITCODE -ne 0) { throw "merge-hooks failed with exit code $LASTEXITCODE" }
+} else {
+    Write-Host "  scripts/merge-hooks.mjs missing; skipping hooks" -ForegroundColor Yellow
+}
+
 $lines = [System.Collections.Generic.List[string]](Get-Content -LiteralPath $configPath)
 
 # Fold top-level `tui.<key> = ...` lines into the [tui] table first: TOML treats
@@ -159,6 +168,7 @@ Set-TomlValue $lines 'features' 'runtime_metrics' 'true'
 Set-TomlValue $lines '' 'suppress_unstable_features_warning' 'true'
 Set-TomlValue $lines 'tui' 'theme' ('"' + $Theme + '"')
 Set-TomlValue $lines 'tui' 'status_line_provider' ('{ server = "' + $serverName + '", tool = "statusline" }')
+Set-TomlValue $lines 'tui' 'terminal_title' '["spinner", "model", "project"]'
 Set-TomlValue $lines 'tui' 'hide_agent_reasoning' 'false'
 Set-TomlValue $lines 'tui' 'show_raw_agent_reasoning' 'true'
 if ($StatusLine -eq 'omp') {

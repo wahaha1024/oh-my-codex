@@ -2,3 +2,6 @@
 *.bak-*
 .oh-my-codex-backup-*
 node_modules/
+.verify-native*.ps1
+.native-shot*.png
+orca-env.txt
