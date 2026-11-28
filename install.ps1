@@ -156,6 +156,7 @@ foreach ($k in $dottedTui.Keys) { Set-TomlValue $lines 'tui' $k $dottedTui[$k] }
 
 Set-TomlValue $lines 'features' 'tui_extensions_statusline' 'true'
 Set-TomlValue $lines 'features' 'runtime_metrics' 'true'
+Set-TomlValue $lines '' 'suppress_unstable_features_warning' 'true'
 Set-TomlValue $lines 'tui' 'theme' ('"' + $Theme + '"')
 Set-TomlValue $lines 'tui' 'status_line_provider' ('{ server = "' + $serverName + '", tool = "statusline" }')
 Set-TomlValue $lines 'tui' 'hide_agent_reasoning' 'false'

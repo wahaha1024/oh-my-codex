@@ -152,6 +152,7 @@ for (const [k, v] of dotted) setValue("tui", k, v);
 
 setValue("features", "tui_extensions_statusline", "true");
 setValue("features", "runtime_metrics", "true");
+setValue("", "suppress_unstable_features_warning", "true");
 setValue("tui", "theme", `"${theme}"`);
 setValue("tui", "status_line_provider", `{ server = "${server}", tool = "statusline" }`);
 setValue("tui", "hide_agent_reasoning", "false");
